@@ -151,8 +151,8 @@ jobs:
           git config --global --add safe.directory '*'
           mkdir -p "$HOME/esp" && ln -sfn "$IDF_PATH" "$HOME/esp/esp-idf"
           . "$IDF_PATH/export.sh"
-          ./build.sh --board t_embed --build-only
-          ./buildFap.sh applications_user/imgur_viewer
+          bash ./build.sh --board t_embed --build-only
+          bash ./buildFap.sh applications_user/imgur_viewer
           mkdir -p /tmp/out
           find . -name '*imgur*.fap' -exec cp {} /tmp/out/ \;
           ls /tmp/out/*.fap
