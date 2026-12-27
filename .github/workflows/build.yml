@@ -1,0 +1,193 @@
+name: Build FAP
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Прямая ссылка на картинку (можно пусто)"
+        required: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Sor3nt/Flipper-Zero-ESP32-Port
+          submodules: recursive
+      - name: Add app
+        run: |
+          mkdir -p applications_user/imgur_viewer
+          cat > applications_user/imgur_viewer/application.fam <<'END_OF_FILE'
+          App(
+              appid="imgur_viewer",
+              name="Imgur Viewer",
+              apptype=FlipperAppType.EXTERNAL,
+              entry_point="imgur_viewer_app",
+              requires=["gui", "storage"],
+              stack_size=4 * 1024,
+              fap_category="Media",
+          )
+          END_OF_FILE
+          cat > applications_user/imgur_viewer/imgur_viewer.c <<'END_OF_FILE'
+          #include <furi.h>
+          #include <gui/gui.h>
+          #include <input/input.h>
+          #include <storage/storage.h>
+          #include <stdio.h>
+          #include <string.h>
+
+          #define DIR_PATH EXT_PATH("apps_data/imgur")
+          #define IMG_SIZE 1024 /* 128x64, 1 bit, XBM */
+          #define MAX_FILES 64
+          #define NAME_LEN 64
+
+          typedef struct {
+              char names[MAX_FILES][NAME_LEN];
+              uint8_t image[IMG_SIZE];
+              size_t count, index;
+              bool ok;
+              FuriMutex* mutex;
+              FuriMessageQueue* queue;
+              Storage* storage;
+          } App;
+
+          static void scan(App* app) {
+              File* dir = storage_file_alloc(app->storage);
+              FileInfo info;
+              char name[NAME_LEN];
+              if(storage_dir_open(dir, DIR_PATH)) {
+                  while(app->count < MAX_FILES && storage_dir_read(dir, &info, name, sizeof(name))) {
+                      const char* ext = strrchr(name, '.');
+                      if(ext && strcmp(ext, ".bin") == 0) {
+                          strcpy(app->names[app->count++], name);
+                      }
+                  }
+              }
+              storage_dir_close(dir);
+              storage_file_free(dir);
+          }
+
+          static void load(App* app) {
+              app->ok = false;
+              if(!app->count) return;
+              char path[160];
+              snprintf(path, sizeof(path), "%s/%s", DIR_PATH, app->names[app->index]);
+              File* file = storage_file_alloc(app->storage);
+              if(storage_file_open(file, path, FSAM_READ, FSOM_OPEN_EXISTING)) {
+                  app->ok = storage_file_read(file, app->image, IMG_SIZE) == IMG_SIZE;
+              }
+              storage_file_close(file);
+              storage_file_free(file);
+          }
+
+          static void draw_cb(Canvas* canvas, void* ctx) {
+              App* app = ctx;
+              furi_mutex_acquire(app->mutex, FuriWaitForever);
+              canvas_clear(canvas);
+              canvas_set_font(canvas, FontSecondary);
+              if(app->ok) {
+                  canvas_draw_xbm(canvas, 0, 0, 128, 64, app->image);
+              } else {
+                  canvas_draw_str(canvas, 4, 30, app->count ? "Bad file" : "No images in");
+                  if(!app->count) canvas_draw_str(canvas, 4, 42, "apps_data/imgur");
+              }
+              furi_mutex_release(app->mutex);
+          }
+
+          static void input_cb(InputEvent* event, void* ctx) {
+              App* app = ctx;
+              furi_message_queue_put(app->queue, event, FuriWaitForever);
+          }
+
+          int32_t imgur_viewer_app(void* p) {
+              UNUSED(p);
+              App* app = malloc(sizeof(App));
+              memset(app, 0, sizeof(App));
+              app->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
+              app->queue = furi_message_queue_alloc(8, sizeof(InputEvent));
+              app->storage = furi_record_open(RECORD_STORAGE);
+              scan(app);
+              load(app);
+
+              ViewPort* view_port = view_port_alloc();
+              view_port_draw_callback_set(view_port, draw_cb, app);
+              view_port_input_callback_set(view_port, input_cb, app);
+              Gui* gui = furi_record_open(RECORD_GUI);
+              gui_add_view_port(gui, view_port, GuiLayerFullscreen);
+
+              InputEvent event;
+              while(furi_message_queue_get(app->queue, &event, FuriWaitForever) == FuriStatusOk) {
+                  if(event.type != InputTypeShort && event.type != InputTypeRepeat) continue;
+                  if(event.key == InputKeyBack) break;
+                  if(!app->count) continue;
+
+                  furi_mutex_acquire(app->mutex, FuriWaitForever);
+                  if(event.key == InputKeyRight || event.key == InputKeyDown) {
+                      app->index = (app->index + 1) % app->count;
+                  } else if(event.key == InputKeyLeft || event.key == InputKeyUp) {
+                      app->index = (app->index + app->count - 1) % app->count;
+                  }
+                  load(app);
+                  furi_mutex_release(app->mutex);
+                  view_port_update(view_port);
+              }
+
+              view_port_enabled_set(view_port, false);
+              gui_remove_view_port(gui, view_port);
+              view_port_free(view_port);
+              furi_record_close(RECORD_GUI);
+              furi_record_close(RECORD_STORAGE);
+              furi_message_queue_free(app->queue);
+              furi_mutex_free(app->mutex);
+              free(app);
+              return 0;
+          }
+          END_OF_FILE
+      - name: Build firmware and app
+        run: |
+          git config --global --add safe.directory '*'
+          mkdir -p "$HOME/esp" && ln -sfn "$IDF_PATH" "$HOME/esp/esp-idf"
+          . "$IDF_PATH/export.sh"
+          ./build.sh --board t_embed --build-only
+          ./buildFap.sh applications_user/imgur_viewer
+          mkdir -p /tmp/out
+          find . -name '*imgur*.fap' -exec cp {} /tmp/out/ \;
+          ls /tmp/out/*.fap
+      - name: Convert picture
+        if: inputs.url != ''
+        continue-on-error: true
+        env:
+          URL: ${{ inputs.url }}
+        run: |
+          cat > /tmp/convert.py <<'END_OF_FILE'
+          #!/usr/bin/env python3
+          """python convert.py https://i.imgur.com/XXXX.jpg photo.png ...  (pip install pillow)"""
+          import io, pathlib, sys, urllib.request
+          from PIL import Image, ImageOps
+
+          out = pathlib.Path("imgur")
+          out.mkdir(exist_ok=True)
+          for src in sys.argv[1:]:
+              if src.startswith("http"):
+                  req = urllib.request.Request(src, headers={"User-Agent": "Mozilla/5.0"})
+                  data = urllib.request.urlopen(req, timeout=30).read()
+              else:
+                  data = pathlib.Path(src).read_bytes()
+              img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGBA")
+              img = Image.alpha_composite(Image.new("RGBA", img.size, "white"), img).convert("L")
+              img = ImageOps.pad(img, (128, 64), color=255).convert("1")
+              name = pathlib.Path(src.split("?")[0]).stem[:50] + ".bin"
+              (out / name).write_bytes(img.tobytes("raw", "1;IR"))
+              print(out / name)
+          END_OF_FILE
+          pip install pillow
+          mkdir -p /tmp/pics && cd /tmp/pics
+          python /tmp/convert.py $URL
+          mkdir -p /tmp/out && cp -r /tmp/pics/imgur /tmp/out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: imgur-fap
+          path: /tmp/out
