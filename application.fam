@@ -1,0 +1,8 @@
+App(
+    appid="pixelart",
+    name="Pixel Art",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="pixelart_main",
+    stack_size=2 * 1024,
+    fap_category="Tools",
+)
