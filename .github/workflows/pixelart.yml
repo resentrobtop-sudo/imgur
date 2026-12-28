@@ -37,11 +37,21 @@ jobs:
           cd port
           chmod +x build.sh buildFap.sh
           ./build.sh --board "$BOARD" --build-only
+          touch /tmp/before_fap
           ./buildFap.sh applications_user/pixelart
+
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          find "$GITHUB_WORKSPACE" "$HOME" /tmp -newer /tmp/before_fap -type f -iname '*.fap' \
+            -not -path "$GITHUB_WORKSPACE/out/*" -print -exec cp {} "$GITHUB_WORKSPACE/out/" \;
+          if [ -z "$(ls -A "$GITHUB_WORKSPACE/out")" ]; then
+            echo "FAP not found. New files:"
+            find . -newer /tmp/before_fap -type f | head -50
+            exit 1
+          fi
 
       - name: Upload FAP
         uses: actions/upload-artifact@v4
         with:
           name: pixelart-fap
-          path: port/**/pixelart*.fap
+          path: out/*.fap
           if-no-files-found: error
