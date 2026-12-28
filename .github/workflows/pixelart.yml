@@ -1,0 +1,45 @@
+name: Build Pixel Art (ESP32-S3)
+
+on:
+  workflow_dispatch:
+
+env:
+  # Если твоя прошивка из другого репозитория или для другой платы, поменяй тут
+  PORT_REPO: Sor3nt/Flipper-Zero-ESP32-Port
+  BOARD: esp32s3
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.1
+    steps:
+      - name: App sources
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Firmware port
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PORT_REPO }}
+          path: port
+          submodules: recursive
+
+      - name: Build
+        shell: bash
+        run: |
+          export ESP_IDF_DIR="$IDF_PATH"
+          . "$IDF_PATH/export.sh"
+          mkdir -p port/applications_user/pixelart
+          cp app/application.fam app/pixelart.c port/applications_user/pixelart/
+          cd port
+          chmod +x build.sh buildFap.sh
+          ./build.sh --board "$BOARD" --build-only
+          ./buildFap.sh applications_user/pixelart
+
+      - name: Upload FAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixelart-fap
+          path: port/**/pixelart*.fap
+          if-no-files-found: error
