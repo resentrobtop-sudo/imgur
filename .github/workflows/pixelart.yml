@@ -6,7 +6,7 @@ on:
 env:
   # Если твоя прошивка из другого репозитория или для другой платы, поменяй тут
   PORT_REPO: Sor3nt/Flipper-Zero-ESP32-Port
-  BOARD: esp32s3
+  BOARD: t_embed
 
 jobs:
   build:
