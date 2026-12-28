@@ -28,6 +28,8 @@ jobs:
       - name: Build
         shell: bash
         run: |
+          mkdir -p "$HOME/esp"
+          ln -sfn "$IDF_PATH" "$HOME/esp/esp-idf"
           export ESP_IDF_DIR="$IDF_PATH"
           . "$IDF_PATH/export.sh"
           mkdir -p port/applications_user/pixelart
