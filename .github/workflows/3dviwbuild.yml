@@ -1,0 +1,41 @@
+name: Build FAP
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.1
+    steps:
+      - name: Get app sources
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Get firmware port
+        uses: actions/checkout@v4
+        with:
+          repository: Sor3nt/Flipper-Zero-ESP32-Port
+          path: port
+          submodules: recursive
+
+      - name: Build firmware and FAP
+        shell: bash
+        run: |
+          mkdir -p "$HOME/esp"
+          ln -s "$IDF_PATH" "$HOME/esp/esp-idf"
+          . "$IDF_PATH/export.sh"
+          cd port
+          ./buildAndFlash_T-Embed.sh --build-only
+          mkdir -p applications_user/viewer3d
+          cp ../app/application.fam ../app/viewer3d.c applications_user/viewer3d/
+          ./buildFap.sh applications_user/viewer3d
+
+      - name: Upload FAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewer3d
+          path: port/build_t_embed/fap/viewer3d.fap
+          if-no-files-found: error
