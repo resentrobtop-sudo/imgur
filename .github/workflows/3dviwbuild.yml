@@ -21,14 +21,16 @@ jobs:
           path: port
           submodules: recursive
 
-      - name: Build firmware and FAP
+      - name: Configure port and build FAP
         shell: bash
         run: |
-          mkdir -p "$HOME/esp"
-          ln -s "$IDF_PATH" "$HOME/esp/esp-idf"
           . "$IDF_PATH/export.sh"
+          git config --global --add safe.directory '*'
           cd port
-          ./buildAndFlash_T-Embed.sh --build-only
+          idf.py -B build_t_embed -DIDF_TARGET=esp32s3 -DFLIPPER_BOARD=lilygo_t_embed_cc1101 reconfigure 2>&1 || {
+            cat build_t_embed/log/* 2>/dev/null
+            exit 1
+          }
           mkdir -p applications_user/viewer3d
           cp ../app/application.fam ../app/viewer3d.c applications_user/viewer3d/
           ./buildFap.sh applications_user/viewer3d
