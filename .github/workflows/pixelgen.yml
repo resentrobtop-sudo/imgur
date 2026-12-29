@@ -1,0 +1,51 @@
+name: Build Pixel Gen
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  # Замените на репозиторий прошивки, которая стоит на вашем Stick S3
+  FIRMWARE_REPO: wzz04810-debug/Flipper-Zero-ESP32-StickS3
+  BOARD: m5stack_sticks3
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FIRMWARE_REPO }}
+          path: firmware
+          submodules: recursive
+
+      - name: Build firmware and FAP
+        shell: bash
+        working-directory: firmware
+        run: |
+          . "$IDF_PATH/export.sh"
+          mkdir -p ~/esp && ln -sfn "$IDF_PATH" ~/esp/esp-idf
+
+          rm -f sdkconfig
+          idf.py -DFLIPPER_BOARD="$BOARD" \
+            -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32s3;sdkconfig.defaults.$BOARD" \
+            set-target esp32s3 build
+
+          mkdir -p applications_user/pixelgen
+          cp ../app/application.fam ../app/pixelgen.c applications_user/pixelgen/
+          touch /tmp/before_fap
+          bash ./buildFap.sh applications_user/pixelgen
+
+          mkdir -p ../out
+          find . -name '*.fap' -newer /tmp/before_fap -exec cp {} ../out/ \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixelgen-fap
+          path: out/*.fap
+          if-no-files-found: error
