@@ -1,8 +1,9 @@
 App(
-    appid="pixelart",
-    name="Pixel Art",
+    appid="pixelgen",
+    name="Pixel Gen",
     apptype=FlipperAppType.EXTERNAL,
-    entry_point="pixelart_main",
-    stack_size=16 * 1024,
-    fap_category="Tools",
+    entry_point="pixelgen_app",
+    requires=["gui", "storage"],
+    stack_size=4 * 1024,
+    fap_category="Media",
 )
