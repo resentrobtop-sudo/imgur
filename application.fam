@@ -1,9 +1,9 @@
 App(
-    appid="pixelgen",
-    name="Pixel Gen",
+    appid="viewer3d",
+    name="3D Viewer",
     apptype=FlipperAppType.EXTERNAL,
-    entry_point="pixelgen_app",
-    requires=["gui", "storage"],
-    stack_size=4 * 1024,
-    fap_category="Media",
+    entry_point="viewer3d_app",
+    requires=["gui"],
+    stack_size=2 * 1024,
+    fap_category="Tools",
 )
