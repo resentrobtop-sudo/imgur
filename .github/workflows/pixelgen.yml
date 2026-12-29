@@ -38,14 +38,16 @@ jobs:
 
           mkdir -p applications_user/pixelgen
           cp ../app/application.fam ../app/pixelgen.c applications_user/pixelgen/
-          touch /tmp/before_fap
-          bash ./buildFap.sh applications_user/pixelgen
+          bash ./buildFap.sh applications_user/pixelgen 2>&1 | tee /tmp/fap.log
 
+          echo "=== search result ==="
           mkdir -p ../out
-          find . -name '*.fap' -newer /tmp/before_fap -exec cp {} ../out/ \;
+          find . /tmp -iname '*pixelgen*' -type f -print
+          find . /tmp -iname 'pixelgen*.fap' -type f -exec cp {} ../out/ \;
+          cp /tmp/fap.log ../out/
 
       - uses: actions/upload-artifact@v4
         with:
           name: pixelgen-fap
-          path: out/*.fap
+          path: out/
           if-no-files-found: error
