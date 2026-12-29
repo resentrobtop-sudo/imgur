@@ -32,7 +32,7 @@ jobs:
           mkdir -p ~/esp && ln -sfn "$IDF_PATH" ~/esp/esp-idf
 
           rm -f sdkconfig
-          idf.py -DFLIPPER_BOARD="$BOARD" \
+          idf.py -B "build_$BOARD" -DFLIPPER_BOARD="$BOARD" \
             -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32s3;sdkconfig.defaults.$BOARD" \
             set-target esp32s3 build
 
@@ -44,10 +44,9 @@ jobs:
           mkdir -p ../out
           find . /tmp -iname '*pixelgen*' -type f -print
           find . /tmp -iname 'pixelgen*.fap' -type f -exec cp {} ../out/ \;
-          cp /tmp/fap.log ../out/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: pixelgen-fap
-          path: out/
+          path: out/pixelgen.fap
+          archive: false
           if-no-files-found: error
