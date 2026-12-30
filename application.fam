@@ -1,9 +1,0 @@
-App(
-    appid="viewer3d",
-    name="3D Viewer",
-    apptype=FlipperAppType.EXTERNAL,
-    entry_point="viewer3d_app",
-    requires=["gui"],
-    stack_size=2 * 1024,
-    fap_category="Tools",
-)
